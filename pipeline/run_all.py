@@ -31,6 +31,7 @@ SUMMARY_TABLES = [
     "silver.stg_events",
     "gold.fct_logons",
     "gold.fct_process_executions",
+    "gold.fct_network_connections",
     "gold.mart_failed_logon_bursts",
     "gold.mart_suspicious_commands",
 ]

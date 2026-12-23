@@ -91,6 +91,7 @@ All silver tables carry `raw_event_id` (primary key, traceable back to bronze),
 | `gold.dim_techniques` | ATT&CK technique | 6 | `technique_id` (PK), `technique_name`, `primary_tactic`, `tactics`, `sub_techniques`, `dataset_count`, `attack_url` |
 | `gold.fct_logons` | logon attempt | 103 | `logon_id` (PK), `event_time`, `event_date`, `host_id` → dim_hosts, `user_id` → dim_users, `technique_id` → dim_techniques, `dataset_id`, `is_success`, `logon_type`, `logon_type_name`, `source_ip`, `source_workstation`, `auth_package`, `failure_status`, `failure_sub_status`, `is_machine_account` |
 | `gold.fct_process_executions` | process start | 77 | `execution_id` (PK), `event_time`, `event_date`, `host_id`, `user_id`, `technique_id`, `dataset_id`, `process_name`, `process_path`, `command_line`, `parent_process_name`, `parent_process_path`, `parent_command_line`, `process_id`, `integrity_level`, `command_line_length`, `seen_by_sysmon`, `seen_by_security` |
+| `gold.fct_network_connections` | connection as logged by one host (Sysmon 3) | 328 | `connection_id` (PK), `event_time`, `event_date`, `host_id`, `user_id`, `technique_id`, `dataset_id`, `process_name`, `process_path`, `protocol`, `is_outbound`, `source_ip`, `source_port`, `destination_ip`, `destination_port`, `destination_hostname` (NULL throughout this data: Sysmon recorded `-`), `remote_ip` (indexed), `is_public_remote` |
 
 ## Detection marts
 

@@ -11,7 +11,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![AWS RDS](https://img.shields.io/badge/AWS-RDS-FF9900?logo=amazonaws&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-dashboard-FF4B4B?logo=streamlit&logoColor=white)
-![pytest](https://img.shields.io/badge/tests-112%20passing-0aac23?logo=pytest&logoColor=white)
+![pytest](https://img.shields.io/badge/tests-121%20passing-0aac23?logo=pytest&logoColor=white)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-c0392b)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![SQL](https://img.shields.io/badge/SQL-window%20functions-336791?logo=postgresql&logoColor=white)
@@ -123,7 +123,7 @@ pip install -r requirements.txt
 cp .env.example .env                 # then set real passwords (see SECURITY.md)
 
 docker compose up -d                 # local PostgreSQL 16, bound to 127.0.0.1
-python -m pipeline.run_all           # download → bronze → silver → gold → 112 tests
+python -m pipeline.run_all           # download → bronze → silver → gold → 121 tests
 make roles                           # once: read-only dashboard role
 streamlit run dashboard/app.py       # http://localhost:8501
 ```
@@ -140,6 +140,7 @@ One command rebuilds everything in about 15 seconds and stops at the first faili
   silver.stg_events                      51,320 rows
   gold.fct_logons                           103 rows
   gold.fct_process_executions                77 rows
+  gold.fct_network_connections              328 rows
   gold.mart_failed_logon_bursts               1 rows
   gold.mart_suspicious_commands              12 rows
 
@@ -156,7 +157,7 @@ non-superuser like on RDS, with skipped tests counted as failures, plus `pip-aud
 `run_sql.py` runs every numbered file under `sql/` in order (`00` setup, `1x` silver, `2x`–`3x` gold), each in its own transaction:
 
 ```text
-Running 15 SQL files
+Running 16 SQL files
   ✓ 00_schemas.sql                                    - rows       1 ms
   ✓ bronze/01_raw_tables.sql                          - rows       0 ms
   ✓ silver/10_stg_events.sql                     51,320 rows    1275 ms
@@ -168,6 +169,7 @@ Running 15 SQL files
   ✓ gold/22_dim_techniques.sql                        6 rows       2 ms
   ✓ gold/25_fct_logons.sql                          103 rows       3 ms
   ✓ gold/26_fct_process_executions.sql               77 rows       4 ms
+  ✓ gold/27_fct_network_connections.sql             328 rows      10 ms
   ✓ gold/30_mart_failed_logon_bursts.sql              1 rows       2 ms
   ✓ gold/31_mart_suspicious_commands.sql             12 rows       5 ms
   ✓ gold/32_mart_technique_summary.sql                6 rows      26 ms
@@ -186,22 +188,23 @@ and clean-up: [docs/aws-rds.md](docs/aws-rds.md).
 | Events loaded into bronze | **51,320** |
 | Attack datasets / ATT&CK techniques | **7 / 6** |
 | Bronze load time (COPY, 7 files) | **≈ 4 s** |
-| Silver + gold build time (13 models) | **≈ 1.6 s** |
+| Silver + gold build time (14 models) | **≈ 1.6 s** |
 | Full rebuild and every test, one command | **≈ 14 s** |
 | Silver rows: logons / process events / connections | **103 / 129 / 328** |
 | Gold: hosts / accounts / techniques | **4 / 19 / 6** |
 | Gold: logon attempts / process executions (de-duplicated) | **103 / 77** |
+| Gold: network connections (to public addresses) | **328 (18)** |
 | Suspicious commands flagged (critical) | **12 (6)** |
 | Failed-logon bursts | **1** password spray, 7 accounts in 12 ms |
 | ATT&CK techniques caught by at least one rule | **6 / 6** |
 | Malformed lines rejected | **0** |
 | Re-load duplicates | **0** (verified by test) |
-| Tests passing (loader, runners, 51 data-quality, detection rules, dashboard, security) | **112** |
+| Tests passing (loader, runners, 58 data-quality, detection rules, dashboard, security) | **121** |
 | CI | rebuilds and tests on every push, plus a weekly dependency audit |
 
 ## Data model
 
-The warehouse has 15 tables across three layers (the brief's 14, plus an event-volume mart so the dashboard never reads below gold). Grain (what one row
+The warehouse has 16 tables across three layers (the brief's 14, plus an event-volume mart so the dashboard never reads below gold, and a connections fact so other tools can look up an IP address). Grain (what one row
 represents) is decided first.
 
 | Layer | Table | Grain: one row per… | Phase |
@@ -214,6 +217,7 @@ represents) is decided first.
 | Silver | `stg_network_connections` | connection (Sysmon 3) | ✅ 2 |
 | Gold | `dim_hosts`, `dim_users`, `dim_techniques` | host / user account / ATT&CK technique | ✅ 3 |
 | Gold | `fct_logons`, `fct_process_executions` | logon attempt / process start, linked to dims | ✅ 3 |
+| Gold | `fct_network_connections` | connection as logged by one host, with the remote address and whether it is public | ✅ |
 | Gold | `mart_failed_logon_bursts` | source (IP, or host for local logons) and burst window with 5+ failures in 10 minutes | ✅ 4 |
 | Gold | `mart_suspicious_commands` | process start matching a known-bad pattern | ✅ 4 |
 | Gold | `mart_technique_summary` | technique, with event, host and user counts | ✅ 4 |
@@ -303,7 +307,7 @@ security-telemetry-lakehouse/
 ├── tests/
 │   ├── test_load_bronze.py   # parsing, idempotency, row counts, audit
 │   ├── test_run_sql.py       # file discovery and ordering
-│   ├── test_data_quality.py  # 51 SQL checks: nulls, keys, relationships, completeness
+│   ├── test_data_quality.py  # 58 SQL checks: nulls, keys, relationships, completeness
 │   ├── test_detection_rules.py # must-match / must-not-match cases per rule
 │   ├── test_dashboard.py     # gold-only queries, filters, injection-safe search, pages render
 │   └── test_security.py      # TLS, checksums, zip bombs, exposure, read-only role
