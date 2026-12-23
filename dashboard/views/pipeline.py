@@ -72,10 +72,10 @@ else:
     silver_meta = "4 staging tables"
 if gold is not None:
     gold_badge, gold_cls = '<span class="badge live">LIVE</span>', "stage"
-    gold_meta = "9 tables · star schema" if marts else "5 tables · star schema"
+    gold_meta = "10 tables · star schema" if marts else "6 tables · star schema"
 else:
     gold_badge, gold_cls = '<span class="badge next">NOT BUILT</span>', "stage pending"
-    gold_meta = "9 tables"
+    gold_meta = "10 tables"
 html(f"""
 <div class="pipeline">
   <div class="stage" style="--c:{ACCENT}">

@@ -66,6 +66,8 @@ SILVER_CHECKS: list[tuple[str, str]] = [
         WHERE source_port NOT BETWEEN 0 AND 65535 OR destination_port NOT BETWEEN 0 AND 65535"""),
     ("stg_network_connections: protocol is tcp or udp",
      "SELECT count(*) FROM silver.stg_network_connections WHERE protocol NOT IN ('tcp','udp')"),
+    ("stg_network_connections: an unresolved hostname is null, not a placeholder",
+     "SELECT count(*) FROM silver.stg_network_connections WHERE destination_hostname IN ('-', '')"),
 ]
 
 
@@ -81,6 +83,8 @@ GOLD_CHECKS: list[tuple[str, str]] = [
      "SELECT count(*) FROM (SELECT logon_id FROM gold.fct_logons GROUP BY 1 HAVING count(*) > 1) d"),
     ("fct_process_executions: execution_id is unique",
      "SELECT count(*) FROM (SELECT execution_id FROM gold.fct_process_executions GROUP BY 1 HAVING count(*) > 1) d"),
+    ("fct_network_connections: connection_id is unique",
+     "SELECT count(*) FROM (SELECT connection_id FROM gold.fct_network_connections GROUP BY 1 HAVING count(*) > 1) d"),
     # ---------------------------------------------------------------- relationships
     ("fct_logons: every row points to an existing host, user and technique",
      """SELECT count(*) FROM gold.fct_logons f
@@ -92,9 +96,17 @@ GOLD_CHECKS: list[tuple[str, str]] = [
         WHERE NOT EXISTS (SELECT 1 FROM gold.dim_hosts h WHERE h.host_id = f.host_id)
            OR NOT EXISTS (SELECT 1 FROM gold.dim_users u WHERE u.user_id = f.user_id)
            OR NOT EXISTS (SELECT 1 FROM gold.dim_techniques t WHERE t.technique_id = f.technique_id)"""),
+    ("fct_network_connections: every row points to an existing host, user and technique",
+     """SELECT count(*) FROM gold.fct_network_connections f
+        WHERE NOT EXISTS (SELECT 1 FROM gold.dim_hosts h WHERE h.host_id = f.host_id)
+           OR NOT EXISTS (SELECT 1 FROM gold.dim_users u WHERE u.user_id = f.user_id)
+           OR NOT EXISTS (SELECT 1 FROM gold.dim_techniques t WHERE t.technique_id = f.technique_id)"""),
     # ---------------------------------------------------------------- completeness
     ("fct_logons: no logon attempt is lost between silver and gold",
      "SELECT abs((SELECT count(*) FROM silver.stg_logons) - (SELECT count(*) FROM gold.fct_logons))"),
+    ("fct_network_connections: no connection is lost between silver and gold",
+     """SELECT abs((SELECT count(*) FROM silver.stg_network_connections)
+                 - (SELECT count(*) FROM gold.fct_network_connections))"""),
     ("fct_process_executions: every Sysmon 1 start is kept",
      """SELECT count(*) FROM silver.stg_process_creations s
         WHERE s.source = 'sysmon_1'
@@ -117,6 +129,18 @@ GOLD_CHECKS: list[tuple[str, str]] = [
      "SELECT count(*) FROM gold.dim_techniques WHERE technique_id !~ '^T[0-9]{4}$'"),
     ("dim_users: one account per person across log sources (no DNS-style domains)",
      "SELECT count(*) FROM gold.dim_users WHERE domain LIKE '%.%'"),
+    ("fct_network_connections: remote_ip is the other end of the connection",
+     """SELECT count(*) FROM gold.fct_network_connections
+        WHERE remote_ip <> CASE WHEN is_outbound THEN destination_ip ELSE source_ip END"""),
+    ("fct_network_connections: private, loopback, link-local and multicast addresses are not public",
+     """SELECT count(*) FROM gold.fct_network_connections
+        WHERE is_public_remote AND (remote_ip <<= '10.0.0.0/8' OR remote_ip <<= '172.16.0.0/12'
+           OR remote_ip <<= '192.168.0.0/16' OR remote_ip <<= '127.0.0.0/8' OR remote_ip <<= '224.0.0.0/4'
+           OR remote_ip <<= 'fe80::/10' OR remote_ip <<= 'ff00::/8' OR remote_ip = '::1')"""),
+    ("fct_network_connections: the BITS download's connection to the internet is kept",
+     """SELECT CASE WHEN EXISTS (SELECT 1 FROM gold.fct_network_connections
+                                WHERE technique_id = 'T1197' AND is_outbound AND is_public_remote
+                                  AND remote_ip = '151.101.208.133') THEN 0 ELSE 1 END"""),
     ("fct_logons: no logon timestamp is in the future",
      "SELECT count(*) FROM gold.fct_logons WHERE event_time > now()"),
 ]

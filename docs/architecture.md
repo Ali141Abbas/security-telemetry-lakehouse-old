@@ -106,7 +106,7 @@ vs external), times are `timestamptz`, and IDs are integers.
 
 ## Gold design decisions (Phase 3)
 
-**Star schema.** Two facts (`fct_logons`, `fct_process_executions`) share three
+**Star schema.** Three facts (`fct_logons`, `fct_process_executions`, `fct_network_connections`) share three
 dimensions (`dim_hosts`, `dim_users`, `dim_techniques`). Every fact row has a
 foreign key to each, enforced by PostgreSQL and re-checked by tests.
 
@@ -119,6 +119,7 @@ foreign key to each, enforced by PostgreSQL and re-checked by tests.
 | `dim_techniques` | ATT&CK technique (sub-techniques listed on the row) |
 | `fct_logons` | logon attempt (4624 or 4625) |
 | `fct_process_executions` | process start, whichever log(s) recorded it |
+| `fct_network_connections` | connection as logged by one host (Sysmon 3) |
 
 **Surrogate keys for hosts and users, natural key for techniques.** `host_id` and
 `user_id` are small integers, so facts stay narrow and names can change. ATT&CK
@@ -129,6 +130,12 @@ process start. They are matched on host, process ID (4688's hex `0x988` = Sysmon
 `2440`) and image within 10 seconds; the Sysmon row is kept because it has the
 parent command line and hashes. Without this, every process count is about 1.7×
 too high.
+
+**One column for "who did we talk to".** Sysmon records the initiator as the source, so
+the other end is the destination of an outbound connection and the source of an inbound
+one. `remote_ip` resolves that once, and an index on it makes looking up an address
+cheap. `is_public_remote` separates internet hosts from private, multicast and reserved
+addresses. A connection between two monitored hosts is logged by both and keeps both rows.
 
 **Technique labels come from the dataset.** OTRF labels a whole recording with
 one technique, so every event in it, including background noise, inherits that

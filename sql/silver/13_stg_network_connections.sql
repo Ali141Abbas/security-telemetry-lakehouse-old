@@ -20,7 +20,8 @@ SELECT
     (e.payload->>'SourcePort')::integer                        AS source_port,
     (e.payload->>'DestinationIp')::inet                        AS destination_ip,
     (e.payload->>'DestinationPort')::integer                   AS destination_port,
-    nullif(e.payload->>'DestinationHostname', '')              AS destination_hostname,
+    -- '-' and empty mean "name not resolved"
+    nullif(nullif(e.payload->>'DestinationHostname', '-'), '') AS destination_hostname,
     -- RFC 1918, loopback and link-local count as internal
     ((e.payload->>'DestinationIp')::inet <<= ANY (ARRAY[
         '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8',
